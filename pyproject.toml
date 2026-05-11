@@ -1,0 +1,51 @@
+[project]
+name = "veloeval"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic",
+    "pydantic>=2",
+    "pyyaml",
+    "python-ulid",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+    "mypy",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["dataset/seeds"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/veloeval"]
+
+[[tool.mypy.overrides]]
+module = "yaml"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=src/veloeval --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["src/veloeval"]
+
+[tool.coverage.report]
+# Global threshold: 85%. Per-file targets for plugin.py and metrics.py are 95%;
+# T13/T14/T15 owners should tighten those individually once implemented.
+fail_under = 85

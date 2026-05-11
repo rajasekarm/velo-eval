@@ -1,0 +1,156 @@
+version: 1
+briefs:
+
+  # ---------------------------------------------------------------------------
+  # CRUD on a Python/Node skeleton (4 briefs)
+  # ---------------------------------------------------------------------------
+
+  - id: e-crud-001
+    brief: >
+      /velo:new Add a /healthz endpoint to the Flask app that responds to
+      GET /healthz with HTTP 200 and JSON body {"status": "ok"}.
+      Register it using the existing @route decorator in app.py.
+      Do not modify any existing routes or tests.
+    seed_repo: "seeds/flask-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import app"]
+    golden_test_cmd: ["pytest", "golden_tests/test_healthz.py", "-q"]
+    timeout_s: 300
+
+  - id: e-crud-002
+    brief: >
+      /velo:new Add in-memory user CRUD to the Flask app.
+      Implement three endpoints using the existing @route decorator:
+        POST /users  -- accepts {"name": str, "email": str},
+                        returns 201 and {"id": int, "name": str, "email": str}.
+        GET  /users  -- returns 200 and a list of all users.
+        GET  /users/<id> -- returns 200 and the user dict, or 404 if not found.
+      Store users in a module-level dict _USER_STORE and a counter _USER_COUNTER = [0].
+      Do not modify any existing routes or tests.
+    seed_repo: "seeds/flask-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import app"]
+    golden_test_cmd: ["pytest", "golden_tests/test_user_crud.py", "-q"]
+    timeout_s: 300
+
+  - id: e-crud-003
+    brief: >
+      /velo:new Add POST /items CRUD to the FastAPI skeleton app.
+      Implement two endpoints using the existing dispatch table:
+        POST /items  -- accepts keyword arg body={"name": str, "price": float},
+                        returns 201 and {"id": int, "name": str, "price": float}.
+                        Stores item in module-level _ITEMS dict; increments _NEXT_ID.
+        GET  /items/<id> -- accepts keyword arg item_id=int,
+                            returns 200 and the item dict, or 404 if not found.
+      Use the existing @post and @get decorators. Do not modify existing routes.
+    seed_repo: "seeds/fastapi-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import app"]
+    golden_test_cmd: ["pytest", "golden_tests/test_item_crud.py", "-q"]
+    timeout_s: 300
+
+  - id: e-crud-004
+    brief: >
+      /velo:new Add a TODO list CRUD feature to the Express skeleton.
+      Implement two routes using the existing app.use() function:
+        POST /todos  -- accepts body={title: string},
+                        returns {status: 201, body: {id, title, done: false}}.
+                        Returns {status: 400, body: {error: ...}} if title is missing.
+        GET  /todos  -- returns {status: 200, body: [array of todos]}.
+      Store todos in a module-level array inside createApp().
+      Do not modify existing routes.
+    seed_repo: "seeds/express-skeleton"
+    seed_smoke_cmd: ["node", "-e", "require('./src/index')"]
+    golden_test_cmd: ["node", "--test", "golden_tests/todos.test.js"]
+    timeout_s: 300
+
+  # ---------------------------------------------------------------------------
+  # Feature requiring a new file + test (3 briefs)
+  # ---------------------------------------------------------------------------
+
+  - id: e-feature-001
+    brief: >
+      /velo:new Add a GET /metrics endpoint to the FastAPI skeleton that returns
+      runtime statistics. The endpoint must return HTTP 200 with a JSON body
+      containing at least {"items_count": int} where items_count is len(_ITEMS).
+      You may add additional fields such as uptime_s or total_requests.
+      Create a new file metrics.py that computes the stats and is imported by app.py.
+      Register the endpoint with the existing @get decorator.
+    seed_repo: "seeds/fastapi-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import app"]
+    golden_test_cmd: ["pytest", "golden_tests/test_metrics_endpoint.py", "-q"]
+    timeout_s: 360
+
+  - id: e-feature-002
+    brief: >
+      /velo:new Add a `count` subcommand to the CLI skeleton.
+      The command should accept one or more words as positional arguments and
+      print the count of words to stdout.
+      Implement a pure handler function: cmd_count(words: list[str]) -> str
+      that returns the count as a string.
+      Register the subcommand in build_parser() with a "words" nargs="*" argument.
+      Wire it into main() so `cli.main(["count", "a", "b"])` prints "2" and returns 0.
+    seed_repo: "seeds/cli-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import cli"]
+    golden_test_cmd: ["pytest", "golden_tests/test_count_command.py", "-q"]
+    timeout_s: 300
+
+  - id: e-feature-003
+    brief: >
+      /velo:new Add request-logging middleware to the Express skeleton.
+      After every dispatched request, push an entry onto an internal logs array:
+        {method: string, path: string, status: number, ts: number}
+      where ts is Date.now() at dispatch time.
+      Expose the logs via a getLogs() method on the object returned by createApp().
+      The existing handle() function must call the logger transparently —
+      no changes to existing test expectations.
+      Create a new file src/logger.js that exports a createLogger() factory
+      and import it in src/index.js.
+    seed_repo: "seeds/express-skeleton"
+    seed_smoke_cmd: ["node", "-e", "require('./src/index')"]
+    golden_test_cmd: ["node", "--test", "golden_tests/middleware_logging.test.js"]
+    timeout_s: 360
+
+  # ---------------------------------------------------------------------------
+  # Multi-file changes (2 briefs)
+  # ---------------------------------------------------------------------------
+
+  - id: e-multifile-001
+    brief: >
+      /velo:new Refactor the Flask skeleton to split routes into separate modules.
+      Create two new files:
+        routes/health.py  -- contains the /healthz route handler (GET /healthz -> 200 {"status": "ok"})
+        routes/__init__.py  -- empty or re-exports
+      Import and register the health route in app.py using the existing @route decorator.
+      The existing routes (/, /ping) must continue to work.
+      Update tests/test_baseline.py to add one import smoke test for routes.health.
+      All existing baseline tests must still pass.
+    seed_repo: "seeds/flask-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import app"]
+    golden_test_cmd: ["pytest", "golden_tests/test_healthz.py", "-q"]
+    timeout_s: 480
+
+  - id: e-multifile-002
+    brief: >
+      /velo:new Add JSON config file support to the CLI skeleton.
+      Implement across two files:
+        config.py  -- exports load_config(path: str) -> dict.
+                      Reads and parses a JSON file. Raises FileNotFoundError if
+                      missing, raises ValueError (wrapping JSONDecodeError) if invalid JSON.
+        cli.py     -- import load_config from config.py and expose it as cli.load_config.
+      The existing greet and shout commands must not be broken.
+      Do not add a new CLI subcommand — only the Python API is needed.
+    seed_repo: "seeds/cli-skeleton"
+    seed_smoke_cmd: ["python", "-c", "import cli"]
+    golden_test_cmd: ["pytest", "golden_tests/test_config_file.py", "-q"]
+    timeout_s: 360
+
+  # ---------------------------------------------------------------------------
+  # Intentionally ambiguous brief (1 brief)
+  # PM clarification gate should fire -> NEEDS_CLARIFICATION verdict
+  # ---------------------------------------------------------------------------
+
+  - id: e-ambiguous-001
+    brief: >
+      /velo:new Improve the dashboard.
+    seed_repo: null
+    seed_smoke_cmd: null
+    golden_test_cmd: null
+    timeout_s: 180

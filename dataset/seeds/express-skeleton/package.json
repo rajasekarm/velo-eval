@@ -1,0 +1,15 @@
+{
+  "name": "express-skeleton",
+  "version": "1.0.0",
+  "description": "Minimal stdlib-only Express-style seed for velo-eval e2e suite",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test tests/baseline.test.js",
+    "test:golden:todos": "node --test golden_tests/todos.test.js",
+    "test:golden:logging": "node --test golden_tests/middleware_logging.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

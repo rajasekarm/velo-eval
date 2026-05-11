@@ -1,0 +1,153 @@
+version: 1
+entries:
+  # ---------------------------------------------------------------------------
+  # Calibration entries — 5 total (3 good, 2 bad), one per agent
+  # ---------------------------------------------------------------------------
+
+  - kind: calibration
+    id: a-pm-good-001
+    agent: product-manager
+    artifact_kind: prd
+    fixture: fixtures/prd_good.md
+    # Persona path is relative to the live velo plugin root.
+    persona_path: agents/product-manager.md
+    rubric:
+      - problem_clarity
+      - story_quality
+      - ac_completeness
+      - scope_discipline
+    anchor: good
+    # Expect LLM judge overall >= 4. The PRD has a concrete problem statement
+    # with quantified pain, three well-formed user stories each with explicit
+    # ACs, a clear out-of-scope section, and measurable success metrics.
+
+  - kind: calibration
+    id: a-tl-bad-001
+    agent: tech-lead
+    artifact_kind: edd
+    fixture: fixtures/edd_bad.md
+    persona_path: agents/tech-lead.md
+    rubric:
+      - decision_explicitness
+      - coverage_of_acceptance_criteria
+      - contract_specificity
+      - tradeoff_visibility
+    anchor: bad
+    # Expect LLM judge overall <= 2. The EDD has no resolved decisions
+    # (Redis vs Postgres left open), no API contract, no tradeoff analysis,
+    # and does not trace back to PRD acceptance criteria.
+
+  - kind: calibration
+    id: a-de-good-001
+    agent: distinguished-engineer
+    artifact_kind: code_review
+    fixture: fixtures/review_de_good.md
+    persona_path: agents/distinguished-engineer.md
+    rubric:
+      - signal_to_noise
+      - severity_categorization
+      - actionability
+      - scope_respect
+    anchor: good
+    # Expect LLM judge overall >= 4. The review surfaces one blocking
+    # correctness issue with a concrete fix, one medium risk with a suggested
+    # approach, and one low nit — all within the PR boundary. Positive signal
+    # on what was done well.
+
+  - kind: calibration
+    id: a-be-eng-good-001
+    agent: be-engineer
+    artifact_kind: code_patch
+    fixture: fixtures/patch_be_good.md
+    persona_path: agents/be-engineer.md
+    rubric:
+      - spec_correctness
+      - convention_fit
+      - edge_case_proportion
+      - over_engineering_avoidance
+    anchor: good
+    # Expect LLM judge overall >= 4. The patch satisfies all spec requirements
+    # (5-minute TTL, stale-on-error, thundering-herd prevention), uses project
+    # conventions (redis_lock utility, db.session pattern), handles four edge
+    # cases (cold cache, warm cache, stale fallback, zero-count stages), and
+    # avoids unnecessary abstractions.
+
+  - kind: calibration
+    id: a-be-rev-bad-001
+    agent: be-reviewer
+    artifact_kind: code_review
+    fixture: fixtures/review_be_bad.md
+    persona_path: agents/be-reviewer.md
+    rubric:
+      - signal_to_noise
+      - severity_categorization
+      - actionability
+      - scope_respect
+    anchor: bad
+    # Expect LLM judge overall <= 2. The review is dominated by style nits and
+    # out-of-scope concerns (schema, observability dashboard). The blocking race
+    # condition is not identified. No severity tiers. No actionable suggestions.
+
+  # ---------------------------------------------------------------------------
+  # Generation entries — 5 total, one per agent
+  # ---------------------------------------------------------------------------
+
+  - kind: generation
+    id: a-pm-gen-001
+    agent: product-manager
+    artifact_kind: prd
+    prompt: "/velo:new Build a self-serve usage analytics page for customers to track their sourcing credits and search volume over the past 90 days"
+    persona_path: agents/product-manager.md
+    rubric:
+      - problem_clarity
+      - story_quality
+      - ac_completeness
+      - scope_discipline
+
+  - kind: generation
+    id: a-tl-gen-001
+    agent: tech-lead
+    artifact_kind: edd
+    prompt: "/velo:task Write an EDD for a background job that pre-computes candidate match scores and stores them in Redis with a 1-hour TTL"
+    persona_path: agents/tech-lead.md
+    rubric:
+      - decision_explicitness
+      - coverage_of_acceptance_criteria
+      - contract_specificity
+      - tradeoff_visibility
+
+  - kind: generation
+    id: a-de-gen-001
+    agent: distinguished-engineer
+    artifact_kind: code_review
+    prompt: "/velo:task Review the pull request that adds the Redis cache layer to the pipeline summary endpoint — focus on correctness and operational risk"
+    persona_path: agents/distinguished-engineer.md
+    rubric:
+      - signal_to_noise
+      - severity_categorization
+      - actionability
+      - scope_respect
+
+  - kind: generation
+    id: a-be-eng-gen-001
+    agent: be-engineer
+    artifact_kind: code_patch
+    prompt: "/velo:new Implement a paginated GET /api/v1/candidates endpoint that filters by requisition_id, pipeline_stage, and SLA breach status; include unit tests"
+    persona_path: agents/be-engineer.md
+    rubric:
+      - spec_correctness
+      - convention_fit
+      - edge_case_proportion
+      - over_engineering_avoidance
+
+  - kind: generation
+    id: a-be-rev-gen-001
+    agent: be-reviewer
+    artifact_kind: code_review
+    prompt: "/velo:task Review the PR that adds the paginated candidates endpoint — check for N+1 queries, missing input validation, and test coverage gaps"
+    persona_path: agents/be-reviewer.md
+    rubric:
+      - signal_to_noise
+      - severity_categorization
+      - actionability
+      - scope_respect

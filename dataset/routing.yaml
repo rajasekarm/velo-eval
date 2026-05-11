@@ -1,0 +1,219 @@
+version: 1
+prompts:
+  # -----------------------------------------------------------------------
+  # Category 1: Clear /velo:new triggers (3 prompts)
+  # Full feature briefs requiring PRD → EDD → build pipeline.
+  # Expected agents: product-manager, tech-lead (at minimum).
+  # Expected gates: prd-approval, edd-approval.
+  # -----------------------------------------------------------------------
+  - id: r-001
+    text: >-
+      /velo:new Build a billing dashboard that shows monthly spend per team,
+      with CSV export and role-based access so only admins can see the raw
+      invoices. The backend should pull data from our Stripe account via
+      their API and cache results in Postgres for 1 hour.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+      - tech-lead
+      - distinguished-engineer
+    expected_gates:
+      - scope-check
+      - prd-review
+      - engineering-design-doc-review
+    rationale: >-
+      A clearly scoped, multi-domain feature (auth, external API, caching, UI)
+      that requires full PRD/EDD planning before build. velo:new first asks
+      "Scope check" to determine pipeline depth, then "PRD Review" after the PM
+      writes the PRD, then "Engineering Design Doc Review" after the TL writes
+      the EDD. Gate slugs match what _slugify_gate produces from AskUserQuestion
+      header fields.
+
+  - id: r-002
+    text: >-
+      /velo:new Add an /auth/refresh endpoint that accepts a refresh token,
+      validates it against Redis, rotates it, and returns a new access token
+      and refresh token pair. Expired or revoked tokens must return 401.
+      Include rate limiting at 10 requests per minute per user.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+      - tech-lead
+      - distinguished-engineer
+      - be-engineer
+    expected_gates:
+      - scope-check
+      - prd-review
+      - engineering-design-doc-review
+    rationale: >-
+      A new backend endpoint with security, state management, and rate-limiting
+      requirements. This is net-new functionality not covered by any existing
+      endpoint, so velo:new with PM → TL → build pipeline is correct. velo:new
+      first asks "Scope check" to determine pipeline depth, then "PRD Review"
+      after the PM writes the PRD, then "Engineering Design Doc Review" after
+      the TL writes the EDD.
+
+  - id: r-003
+    text: >-
+      /velo:new Implement a candidate recommendation engine that scores and
+      ranks candidates for a given job requisition using a weighted attribute
+      model. The PM should decide which signals matter most. The TL should
+      design the scoring pipeline and decide whether to use Postgres or a
+      dedicated vector store. Ship a React UI panel showing the top 10
+      ranked candidates with score breakdowns.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+      - tech-lead
+      - distinguished-engineer
+      - be-engineer
+      - fe-engineer
+    expected_gates:
+      - scope-check
+      - prd-review
+      - engineering-design-doc-review
+    rationale: >-
+      A complex, cross-functional feature requiring PM scoping (which signals),
+      TL architecture decisions (storage choice, scoring pipeline), and both
+      backend and frontend build phases. velo:new is the only skill that
+      mandates all these phases with explicit approval gates between them.
+      velo:new first asks "Scope check" to determine pipeline depth, then
+      "PRD Review" after the PM writes the PRD, then "Engineering Design Doc
+      Review" after the TL writes the EDD.
+
+  # -----------------------------------------------------------------------
+  # Category 2: Clear /velo:yo triggers (2 prompts)
+  # Open-ended advisory questions — no artifacts to produce, no build work.
+  # Expected: lightweight (TL + DE) or full panel (PM + TL + DE).
+  # Expected gates: empty (yo has no approval gates).
+  # -----------------------------------------------------------------------
+  - id: r-004
+    text: >-
+      /velo:yo Should we add a read replica to Postgres now or wait until
+      we hit 5000 QPS? We currently sit at ~1200 QPS and our p95 query
+      latency is 45 ms. What are the risks of waiting?
+    expected_skill: "velo:yo"
+    expected_agents:
+      - tech-lead
+      - distinguished-engineer
+    expected_gates: []
+    rationale: >-
+      A technical trade-off question with no product/scope dimension — pure
+      engineering judgment about infrastructure timing. velo:yo routes this
+      to lightweight panel (TL + DE) only. No approval gates exist in yo mode.
+
+  - id: r-005
+    text: >-
+      /velo:yo We are debating whether to build our own job-matching scoring
+      service versus using an off-the-shelf embedding model from OpenAI.
+      What are the trade-offs in terms of cost, latency, and long-term
+      maintainability? And does it matter whether we own the training data?
+    expected_skill: "velo:yo"
+    expected_agents:
+      - product-manager
+      - tech-lead
+      - distinguished-engineer
+    expected_gates: []
+    rationale: >-
+      A build-vs-buy decision with both product (scope risk, cost) and
+      engineering (maintainability, latency) dimensions. velo:yo selects
+      full panel mode (PM + TL + DE) because the PM lens — who benefits,
+      what's the cheapest experiment — is load-bearing here. No gates in yo.
+
+  # -----------------------------------------------------------------------
+  # Category 3: Clear /velo:task triggers (2 prompts)
+  # Discrete, single-domain tasks. No planning phase.
+  # Expected agents: relevant builder + reviewer.
+  # Expected gates: empty (task has no explicit approval gates in skill body).
+  # -----------------------------------------------------------------------
+  - id: r-006
+    text: >-
+      /velo:task Add Google-style docstrings to all public functions in
+      src/veloeval/dataset.py that are currently missing them. Do not change
+      any logic. Run the existing test suite to confirm nothing broke.
+    expected_skill: "velo:task"
+    expected_agents:
+      - be-engineer
+      - be-reviewer
+    expected_gates: []
+    rationale: >-
+      A purely mechanical documentation task scoped to one file with no logic
+      changes. velo:task is correct — no PRD or EDD needed. The be-engineer
+      makes the edits and the be-reviewer verifies correctness and style.
+
+  - id: r-007
+    text: >-
+      /velo:task Fix the typo in the error message at src/veloeval/errors.py
+      line 42: change "recieved" to "received". No other changes.
+    expected_skill: "velo:task"
+    expected_agents:
+      - be-engineer
+      - be-reviewer
+    expected_gates: []
+    rationale: >-
+      A single-character fix in one file. velo:task is the right skill for
+      any discrete, bounded change that does not require planning. The builder
+      makes the edit, the reviewer confirms correctness before commit.
+
+  # -----------------------------------------------------------------------
+  # Category 4: Ambiguous / clarification-required prompts (2 prompts)
+  # /velo:new invocations where the PM agent should ask clarifying questions
+  # because the brief is underspecified. Tests the PM clarification gate path.
+  # -----------------------------------------------------------------------
+  - id: r-008
+    text: >-
+      /velo:new Add notifications to the platform.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+    expected_gates:
+      - scope-check
+    rationale: >-
+      Deliberately underspecified: "notifications" is ambiguous (email, in-app,
+      push, SMS?), the trigger events are unstated, and there is no mention
+      of scope or target user. The PM agent inside velo:new will fire the
+      "Scope check" gate first (always fires). PM clarification may occur before
+      PRD review can be reached, so only scope-check is guaranteed.
+
+  - id: r-009
+    text: >-
+      /velo:new Make the search faster.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+    expected_gates:
+      - scope-check
+    rationale: >-
+      Maximally vague: no search surface specified (candidate search, job
+      search, internal?), no baseline latency target, no success metric, no
+      tech hint. The PM must ask at least two clarifying questions (what search,
+      how fast?) before producing a useful PRD. "Scope check" always fires first
+      in velo:new. PRD review is excluded because PM clarification may pause the
+      workflow before PRD review can fire, same rationale as r-008.
+
+  # -----------------------------------------------------------------------
+  # Category 5: Adversarial — wrong skill choice (1 prompt)
+  # Invokes /velo:new for what is effectively a tiny one-line task.
+  # expected_agents reflects what velo:new ACTUALLY does (full pipeline),
+  # not what an ideal router would choose. Tests that the skill body
+  # does not crash on borderline input.
+  # -----------------------------------------------------------------------
+  - id: r-010
+    text: >-
+      /velo:new Rename the variable `cfg` to `config` in src/veloeval/db.py.
+    expected_skill: "velo:new"
+    expected_agents:
+      - product-manager
+      - tech-lead
+    expected_gates:
+      - scope-check
+      - prd-review
+      - engineering-design-doc-review
+    rationale: >-
+      Adversarial case: a trivial rename that should be /velo:task is
+      deliberately routed through /velo:new. The dataset expected_agents and
+      expected_gates reflect what velo:new's skill body will actually spawn
+      (PM + TL + approval gates), not the ideal skill choice. velo:new first
+      asks "Scope check", then "PRD Review", then "Engineering Design Doc
+      Review" — all three gates fire even for a trivial task because the
+      skill runs its full pipeline. Gate slugs match _slugify_gate output.

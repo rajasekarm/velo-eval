@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find ~/.claude -name \"PERSONA.md\" -o -name \"product-manager.md\" 2>/dev/null | head -20)",
+      "Read(//Users/rajasekarm/.claude/**)",
+      "Bash(find ~/.claude -name \"ADAPTER.md\" 2>/dev/null; find ~/Documents -name \"ADAPTER.md\" 2>/dev/null | head -5; ls ~/.claude/ 2>/dev/null | head -30)",
+      "Read(//Users/rajasekarm/Documents/**)"
+    ]
+  }
+}
