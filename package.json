@@ -1,0 +1,16 @@
+{
+  "name": "velo-eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Velo Hunt eval suite — promptfoo + claude -p (real Anthropic API, no mocks).",
+  "scripts": {
+    "eval": "promptfoo eval",
+    "test": "node --test provider.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "promptfoo": "0.121.13",
+    "typescript": "^5.7.0"
+  }
+}

@@ -9,3 +9,9 @@ htmlcov/
 runs/
 *.tmp
 *.diff
+.env
+.env.local
+.anthropic-key
+node_modules/
+.promptfoo/
+promptfoo_results*.json

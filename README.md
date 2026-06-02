@@ -1,120 +1,96 @@
 # velo-eval
 
-Automated evaluation system for the Velo Claude plugin. Measures tool-routing accuracy, artifact quality, and end-to-end conversation fidelity against a curated scenario dataset.
+Automated evaluation of the Velo Claude plugin. The current suite exercises the
+`/velo:hunt` debug loop end-to-end against planted-bug fixture repos and asserts that
+Hunt emits its structural phase markers in the correct order.
 
-Engineering design: `.velo/tasks/velo-team-eval-system/engineering-design-doc.md`
+Engineering design: `.velo/tasks/promptfoo-hunt-evals/engineering-design-doc.md`
 
 ## Architecture
 
-velo-eval is a subprocess-based harness that runs the real Velo plugin via `claude -p`, captures the stream-json event log, and scores three orthogonal axes (routing accuracy, artifact quality, end-to-end code changes) against a YAML dataset.
+velo-eval is a [promptfoo](https://promptfoo.dev) suite driving the **real** Velo plugin
+through `claude -p` (no mocks, real Anthropic API). It is fully Node — there is no Python
+toolchain.
 
 ```mermaid
 flowchart TB
-    subgraph Inputs["Inputs (dataset/)"]
-        R[routing.yaml]
-        A[artifacts.yaml]
-        E[e2e.yaml]
-        F[fixtures/<br/>known-good/bad anchors]
-        S[seeds/<br/>minimal repos for briefs]
-    end
+    CFG[promptfooconfig.yaml<br/>scenarios + assertions]
+    PROV[provider.mjs<br/>native JS provider hook]
+    SEED["dataset/seeds/&lt;skel&gt;<br/>planted-bug fixtures"]
+    CLI["claude -p --output-format stream-json<br/>(real Velo plugin via velo@local)"]
 
-    subgraph Entrypoints["Entrypoints (repo root)"]
-        RP[routing.py]
-        AP[artifacts.py]
-        EP[e2e.py]
-    end
-
-    subgraph Core["Core library (src/veloeval/)"]
-        CO[dataset.py<br/>Pydantic v2 loader + validate_dataset]
-        PE[persona.py<br/>resolve agents/*.md + SHA-256]
-        PL[plugin.py<br/>discover_velo_path + invoke_velo]
-        ME[metrics.py<br/>walk parent_tool_use_id, attribute tokens]
-        JU[judge.py<br/>Anthropic API rubric per artifact_kind]
-        SU["suites/<br/>routing / artifacts / e2e"]
-        DB[db.py<br/>SQLite WAL]
-    end
-
-    subgraph SUT["System under test"]
-        CLI["claude -p --plugin-dir &lt;velo&gt; --bare<br/>--output-format stream-json<br/>(real Velo plugin)"]
-    end
-
-    subgraph Outputs["Outputs (runs/)"]
-        RES[results.db<br/>row per run_id, suite, prompt_id,<br/>agent_name, sequence_no]
-        RAW[raw/*.jsonl<br/>event streams]
-        DIF[diffs/*.diff<br/>e2e only]
-    end
-
-    R --> RP
-    A --> AP
-    E --> EP
-    F --> AP
-    S --> EP
-
-    RP --> SU
-    AP --> SU
-    EP --> SU
-
-    CO --> SU
-    SU --> PE
-    PE --> PL
-    PL --> CLI
-    CLI -->|stream-json| ME
-    ME --> SU
-    SU -->|artifacts| JU
-    SU -->|e2e: git diff + golden_test_cmd| Outputs
-    JU --> SU
-    SU --> DB
-    DB --> RES
-    ME --> RAW
+    CFG -->|each test: vars.symptom + seedDir| PROV
+    SEED -->|copied into fresh temp repo<br/>git init + commit per run| PROV
+    PROV -->|/velo:hunt &lt;symptom&gt;| CLI
+    CLI -->|stream-json JSONL| PROV
+    PROV -->|concatenated assistant transcript| CFG
+    CFG -->|ordering + marker assertions| RESULT[pass / fail]
 ```
 
-### What is tested
+- `promptfooconfig.yaml` declares the scenarios and the assertions (marker presence + a
+  single `javascript` ordering check).
+- `provider.mjs` is a promptfoo native JS provider (loaded directly as `file://provider.mjs`,
+  no build step). For each scenario it copies the seed fixture into a fresh temp dir, runs
+  `git init` + a commit, then spawns `claude -p` there, parses the `stream-json` event stream,
+  and returns the concatenated assistant-text transcript that the assertions run against.
+- Fixtures live under `dataset/seeds/`. They are copied into temp repos per run, never linted
+  or executed by any repo-level toolchain.
 
-| Suite | What it measures | Ground truth | Scoring |
-|---|---|---|---|
-| Routing | Did skill-body dispatch invoke the right agents and emit the right gates? | `expected_agents` / `expected_gates` in dataset | Set containment over event stream (`agents_invoked ⊇ expected`) |
-| Artifacts | Are produced PRDs / EDDs / code reviews / code patches any good? | Rubric per `artifact_kind` + fixture anchors | LLM judge, strict JSON, pass if `overall >= 3.5`. Calibration rows track judge drift separately from generation rows. |
-| E2E | Does Velo land working code end-to-end? | Seed repo + `golden_test_cmd` | Apply edits in tempdir, run cmd, exit code is verdict. |
+> `promptfooconfig.yaml` and `provider.mjs` are the suite entrypoints. They are added by a
+> companion task in this migration; this README documents how the suite is set up and run.
 
-### How to test
+## Prerequisites
 
-1. Load and validate dataset (Pydantic) — reconcile persona references against the live plugin.
-2. Discover Velo plugin path (probe one-shot `claude init` event).
-3. For each prompt: suite calls `invoke_velo()` → spawns `claude -p ... --plugin-dir <velo> --bare --add-dir <cwd> --output-format stream-json --permission-mode acceptEdits`.
-4. Capture stdout JSONL stream → `runs/raw/<run>/<prompt>.jsonl`.
-5. Parse (`metrics.py`) — walk `parent_tool_use_id` chains; attribute tokens to spawning Task's `subagent_type`; extract `agents_invoked`, `gates_seen`, `NEEDS_CLARIFICATION`.
-6. Score (suite-specific): routing = stream check; artifacts = `judge.py`; e2e = `git diff` + `golden_test_cmd` exit code.
-7. Persist one row per (`run_id`, `suite`, `prompt_id`, `agent_name`, `sequence_no`) in SQLite, exit code per verdict matrix.
+- **Node >= 20.20 or >= 22.22** (recommended: 25, see `.nvmrc`) and **npm**. There is NO Python;
+  nothing in this repo uses pip/pytest/ruff/mypy. (promptfoo requires `^20.20.0 || >=22.22.0`;
+  Node 18–21 and 22.0–22.21 produce a broken install.)
+- **`claude` on `PATH`** (the Claude Code CLI).
+- **`ANTHROPIC_API_KEY` set** — the suite calls the real Anthropic API. There are no mocks.
+- **Velo plugin enabled as `velo@local`** in the eval host's `~/.claude/settings.json`
+  (`"velo@local": true`). The suite does NOT pass `--plugin-dir`; `/velo:hunt` resolves via the
+  host's enabled marketplace. A preflight checks `claude plugin list` for `velo@local` and, on
+  failure, prints the actual `claude plugin list` output so format drift is debuggable. (The exact
+  match format is finalized by a companion task.)
 
-### Key things to know
-
-- The plugin under test is the real installed Velo plugin, not a mock.
-- Per-agent cost attribution is parser-derived from the `parent_tool_use_id` graph in the stream — there is no Claude API that gives "tokens by sub-agent".
-- Judge ↔ subject model overlap is the trust boundary (same model runs Velo and judges its outputs). Calibration rows in `artifacts.yaml` are load-bearing — they're the only thing pinning judge drift.
-- Stream-json is a private contract with the Claude CLI; upstream format changes will break `metrics.py`.
-
-## Running tests
+## Install
 
 ```bash
-# Install package with dev deps
-pip install -e ".[dev]"
-
-# Run all tests
-pytest
-
-# Lint
-ruff check .
-
-# Type-check
-mypy src/veloeval
+npm install
 ```
 
-## Eval suites
+This installs `promptfoo` locally (a devDependency) and generates `package-lock.json`.
 
-Once implemented (T13–T15), run individual suites via the entrypoints at the repo root:
+## Run the eval
+
+From the repo root:
 
 ```bash
-python routing.py
-python artifacts.py
-python e2e.py
+export ANTHROPIC_API_KEY=sk-ant-...   # required, real API
+
+npx promptfoo eval
+# or
+npm run eval
+```
+
+Each Hunt scenario is a real `claude -p` run: roughly **~$0.46 and ~52s per scenario**. The
+suite is **informational** — it is NOT wired into a CI gate.
+
+## Unit tests
+
+The provider has zero-dependency unit tests using the built-in Node test runner
+(`node:test`). These are the only place mocks are allowed; they MUST NOT trigger a live
+`claude -p` / API call.
+
+```bash
+npm test
+# (runs: node --test)
+```
+
+## Type-checking
+
+`provider.mjs` is plain ESM typed via JSDoc; `tsconfig.json` (`checkJs: true`, `noEmit: true`)
+type-checks it with no build step (promptfoo loads the `.mjs` directly).
+
+```bash
+npx tsc --noEmit
 ```

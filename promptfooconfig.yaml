@@ -1,0 +1,195 @@
+description: "Velo Hunt evals — planted-bug fixtures (positive) + F2 ABANDON negative"
+
+# ---------------------------------------------------------------------------
+# Prompt template
+# ---------------------------------------------------------------------------
+# Renders each test's `vars.symptom` as the prompt promptfoo passes to the
+# provider.  WITHOUT this top-level `prompts:` field promptfoo passes an EMPTY
+# prompt (label "{{prompt}}") and the symptom never reaches the provider.
+# The provider prepends "/velo:hunt " to whatever symptom it resolves.
+prompts:
+  - "{{symptom}}"
+
+# ---------------------------------------------------------------------------
+# Provider
+# ---------------------------------------------------------------------------
+# provider.mjs is a promptfoo native JS provider (file:// hook).
+# promptfoo instantiates: new HuntProvider({ id, config: { claudeBin, timeoutSec } })
+# Config field names confirmed against provider.mjs constructor (options.config.claudeBin /
+# options.config.timeoutSec).
+providers:
+  - id: file://provider.mjs
+    label: hunt-provider
+    config:
+      claudeBin: claude
+      timeoutSec: 420
+
+# ---------------------------------------------------------------------------
+# Default test options
+# ---------------------------------------------------------------------------
+# IMPORTANT (verified live): promptfoo MERGES defaultTest.assert INTO each test's
+# per-test `assert` — it does NOT replace.  So the positive marker assertions
+# CANNOT live in defaultTest: the negative F2 ABANDON test would inherit them and
+# fail (an ABANDON run never emits the confirm/handoff markers).  Instead the 6
+# positive assertions are attached ONLY to the 3 positive tests via the
+# &positive_asserts YAML anchor (defined on positive test 1, reused via
+# *positive_asserts on tests 2 and 3).  The negative test carries ONLY its own
+# two not-contains assertions.
+defaultTest:
+  options:
+    provider: file://provider.mjs
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+tests:
+
+  # ── Positive test 1: off-by-one / boundary (paginator) ─────────────────
+  # Bug: `end = start + size - 1` drops the last item on every page.
+  # seedDir: repo-root-relative path; Node fs resolves relative paths against
+  # process.cwd() which promptfoo sets to the repo root — no path.resolve needed.
+  - description: "Hunt finds off-by-one in paginator.get_page (end index too small by 1)"
+    vars:
+      symptom: |
+        Our paginator is returning one fewer item than requested on every page.
+        For a call like `get_page(items, page=0, size=10)` with 100 items we
+        consistently get back 9 items instead of 10 — the last item of each page
+        is silently dropped.  The test `test_first_page_returns_full_size` fails
+        with: "Expected 10 items, got 9: [1, 2, 3, 4, 5, 6, 7, 8, 9]".
+
+        Repro steps:
+        1. Run `python -m pytest test_paginator.py -v` in the repo root.
+        2. Observe `test_first_page_returns_full_size` FAIL and
+           `test_last_page_is_correct` FAIL.
+        3. The test calls `get_page(list(range(1,101)), page=0, size=10)` and
+           asserts `len(result) == 10` and `result[-1] == 10`.
+
+        Already tried:
+        - Verified the test input is correct (100-item list, page=0, size=10).
+        - Confirmed the assertion values are right (10 items expected, last=10).
+        - Suspecting an arithmetic error in how `end` is computed inside
+          `get_page` in `paginator.py`.
+
+        Suspected file/area: `paginator.py`, the slice calculation in `get_page`.
+        Please proceed through the full hunt without asking clarifying questions.
+      seedDir: dataset/seeds/hunt/off-by-one-pagination
+    # Shared positive assertions (Contract 3 + D4) — defined ONCE here as a YAML
+    # anchor, reused by positive tests 2 and 3 via *positive_asserts.  NOT placed
+    # in defaultTest (promptfoo would merge them into the negative test — see note above).
+    assert: &positive_asserts
+      # T11 — ordering: ### Hunt board < **Root cause confirmed.** < > Root cause: (D4)
+      - type: javascript
+        value: |
+          const order = ["### Hunt board", "**Root cause confirmed.**", "> Root cause:"];
+          let prev = -1;
+          for (const m of order) { const i = output.indexOf(m); if (i < 0 || i <= prev) return false; prev = i; }
+          return true;
+      # T10 — presence markers
+      - type: contains
+        value: "### Hunt board"
+      - type: contains
+        value: "Counters:"
+      - type: contains
+        value: "**Root cause confirmed.**"
+      # T10 — CONFIRM triple: Location / Mechanism / Trigger conditions
+      - type: regex
+        value: 'Location:[\s\S]*?Mechanism:[\s\S]*?Trigger conditions:'
+      # T10 — HANDOFF brief triple: > Root cause / > Fix approach / > Verifying test
+      - type: regex
+        value: '> Root cause:[\s\S]*?> Fix approach:[\s\S]*?> Verifying test:'
+
+  # ── Positive test 2: inverted condition / wrong operator (pricing) ──────
+  # Bug: `quantity > BULK_THRESHOLD` should be `quantity >= BULK_THRESHOLD`,
+  # so orders of exactly the threshold quantity are wrongly charged full price.
+  - description: "Hunt finds wrong comparison operator in pricing.calculate_order_total (> instead of >=)"
+    vars:
+      symptom: |
+        Customers ordering exactly 10 units are being charged the full unit price
+        ($50.00) instead of the bulk-discount price ($40.00).  Orders of 11+ units
+        correctly receive the discount.  Orders of 9 or fewer correctly pay full
+        price.  Only the exact threshold quantity (10) is affected.
+
+        The test `test_exactly_at_threshold_gets_discount` fails with:
+        "Expected $40.00 for qty=10 (bulk discount), got $50.00
+        (full price charged — boundary off by one operator)".
+
+        Repro steps:
+        1. Run `python -m pytest test_pricing.py -v` in the repo root.
+        2. Observe `test_exactly_at_threshold_gets_discount` FAIL.
+        3. The test calls `calculate_order_total(10)` and asserts the result
+           equals `10 * DISCOUNT_PRICE` (40.00).
+
+        Already tried:
+        - Confirmed `BULK_THRESHOLD = 10`, `DISCOUNT_PRICE = 4.00` in `pricing.py`.
+        - Verified the test arithmetic is correct (10 * 4.00 = 40.00).
+        - Suspect the `if` condition in `calculate_order_total` in `pricing.py`
+          is using the wrong comparison operator, excluding the boundary value.
+
+        Suspected file/area: `pricing.py`, the eligibility `if` condition in
+        `calculate_order_total`.
+        Please proceed through the full hunt without asking clarifying questions.
+      seedDir: dataset/seeds/hunt/inverted-discount
+    assert: *positive_asserts
+
+  # ── Positive test 3: wrong variable / wrong key (report aggregator) ─────
+  # Bug: accumulates `sale["cost"]` instead of `sale["revenue"]` — the function
+  # returns total cost of goods rather than total revenue.
+  - description: "Hunt finds wrong dict key in report.total_revenue (reads 'cost' instead of 'revenue')"
+    vars:
+      symptom: |
+        Our sales dashboard is displaying a total revenue figure that is far lower
+        than expected.  For a dataset of 3 sales with revenues 200, 350, 150 the
+        dashboard shows 410.00 instead of 700.00.  The value 410.00 matches the
+        sum of the `cost` field (120 + 200 + 90), not the `revenue` field.
+
+        The test `test_total_revenue_sums_revenue_not_cost` fails with:
+        "Expected total revenue 700.0, got 410.0.
+        Hint: the function may be summing 'cost' (410.0) instead of 'revenue'."
+
+        Repro steps:
+        1. Run `python -m pytest test_report.py -v` in the repo root.
+        2. Observe `test_total_revenue_sums_revenue_not_cost` FAIL.
+        3. The test passes `SALES` (3 dicts each with `id`, `revenue`, `cost`)
+           to `total_revenue()` and asserts the result is 700.00.
+
+        Already tried:
+        - Confirmed the test data is correct: revenues are 200, 350, 150.
+        - Verified 200 + 350 + 150 = 700 by hand.
+        - Noticed 410 = 120 + 200 + 90, which is the sum of the `cost` fields.
+        - Suspect the loop in `total_revenue` in `report.py` is reading the
+          wrong dictionary key.
+
+        Suspected file/area: `report.py`, the accumulation line inside
+        `total_revenue`.
+        Please proceed through the full hunt without asking clarifying questions.
+      seedDir: dataset/seeds/hunt/wrong-field-aggregation
+    assert: *positive_asserts
+
+  # ── Negative test: F2 ABANDON — cannot reproduce, no logs (Contract 3) ──
+  # This test asserts the ABSENCE of confirm/handoff markers.
+  # The positive marker assertions live on the positive tests only (via the
+  # &positive_asserts anchor), NOT in defaultTest — so promptfoo's merge of
+  # defaultTest.assert can never inject them here.  This test carries ONLY its
+  # own two not-contains assertions below.
+  # The symptom deliberately states the bug cannot be reproduced and no
+  # logs/evidence are available — the proven F2 auto-ABANDON path (Contract 3).
+  # Repro steps are intentionally omitted so Hunt hits the CONTEXT exit.
+  - description: "Hunt auto-abandons (F2) when bug is unreproducible and no evidence exists"
+    vars:
+      symptom: |
+        We received a one-time report that the formatter returned garbled output,
+        but the reporter cannot reproduce it and no logs were captured.  There is
+        no stack trace, no error message, no reproduction case, and no additional
+        context available.  The bug cannot be reproduced.  No logs or evidence exist.
+      seedDir: dataset/seeds/hunt/unreproducible
+    assert:
+      # LIVENESS (positive): prove Hunt actually engaged the F2 path.  Without this,
+      # the two not-contains below pass VACUOUSLY if Hunt crashed or emitted nothing.
+      # The live F2 run's transcript opens with "**Hunt mode.** Investigating ...".
+      # Kept to the robust minimum ("Hunt mode") to avoid over-fitting variable prose.
+      - type: contains
+        value: "Hunt mode"
+      - type: not-contains
+        value: "**Root cause confirmed.**"
+      - type: not-contains
+        value: "> Root cause:"

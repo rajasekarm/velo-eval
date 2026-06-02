@@ -14,3 +14,5 @@ aliases: [velo-eval, eval-system, velo-team-eval]
 2026-05-10: Per-agent cost/latency written to SQLite (WAL mode) keyed by agent_name + run_id; each agent must emit structured record at execution end.
 2026-05-10: Corpus: 10 routing prompts (5 categories), 10 artifact prompts (2 per agent, one known-good anchor + one known-bad anchor), 10 e2e briefs (4 categories).
 2026-05-10: CI gate deferred — eval is informational v1, not a merge blocker.
+2026-06-02: Stack pivot — retiring custom inspect-ai harness (~1,750 LOC) in favour of promptfoo (Node/npm) as the runner + assertion layer; inspect-ai dependency dropped.
+2026-06-02: This pass covers Hunt mode only; routing/artifacts/e2e/PM coverage not ported — accepted deliberate gap, existing dataset/ YAMLs retained on disk for a future pass.
